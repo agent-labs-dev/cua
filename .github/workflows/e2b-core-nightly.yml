@@ -66,7 +66,7 @@ jobs:
           free-more: "true"
       - name: Install protoc
         uses: ./.github/actions/setup-protoc
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
       - uses: ./.github/actions/rust-cache
         with:
           workspaces: "libs/cua-spacesd -> target"
@@ -109,7 +109,7 @@ jobs:
           free-more: "true"
       - name: Install protoc
         uses: ./.github/actions/setup-protoc
-      - uses: dtolnay/rust-toolchain@1.97.1
+      - uses: dtolnay/rust-toolchain@766a42937d994bd78bb4591385445c188ccb3f09 # 1.97.1
       # The reference disk below is built inside Docker, where sccache does
       # not reach; this covers the host's cua-vmm test build.
       - uses: ./.github/actions/rust-cache

@@ -169,7 +169,7 @@ jobs:
         run: bash libs/cua-spacesd/packaging/release/debian-build-deps.sh
       - name: Install protoc
         uses: ./.github/actions/setup-protoc
-      - uses: dtolnay/rust-toolchain@1.97.1
+      - uses: dtolnay/rust-toolchain@766a42937d994bd78bb4591385445c188ccb3f09 # 1.97.1
         with:
           targets: ${{ matrix.target }}
       - name: Build
@@ -226,7 +226,7 @@ jobs:
           ref: ${{ needs.version.outputs.ref }}
       - name: Install protoc
         uses: ./.github/actions/setup-protoc
-      - uses: dtolnay/rust-toolchain@1.97.1
+      - uses: dtolnay/rust-toolchain@766a42937d994bd78bb4591385445c188ccb3f09 # 1.97.1
         with:
           targets: aarch64-apple-darwin, x86_64-apple-darwin
       - name: Build arm64 and x86_64
@@ -385,7 +385,7 @@ jobs:
           ref: ${{ needs.version.outputs.ref }}
       - name: Install protoc
         uses: ./.github/actions/setup-protoc
-      - uses: dtolnay/rust-toolchain@1.97.1
+      - uses: dtolnay/rust-toolchain@766a42937d994bd78bb4591385445c188ccb3f09 # 1.97.1
         with:
           targets: x86_64-pc-windows-msvc
       - uses: ./.github/actions/rust-cache
@@ -571,7 +571,7 @@ jobs:
       contents: read
       id-token: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           sparse-checkout: |
             .github/scripts

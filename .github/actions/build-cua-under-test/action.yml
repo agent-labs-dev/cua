@@ -45,7 +45,7 @@ runs:
       with:
         install-deps: "false"
         free-more: "true"
-    - uses: dtolnay/rust-toolchain@1.97.1
+    - uses: dtolnay/rust-toolchain@766a42937d994bd78bb4591385445c188ccb3f09 # 1.97.1
     - uses: ./.github/actions/rust-cache
       with:
         workspaces: |
