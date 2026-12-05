@@ -169,8 +169,9 @@ jobs:
         run: bash libs/cua-spacesd/packaging/release/debian-build-deps.sh
       - name: Install protoc
         uses: ./.github/actions/setup-protoc
-      - uses: dtolnay/rust-toolchain@1.97.1
+      - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master
         with:
+          toolchain: 1.97.1
           targets: ${{ matrix.target }}
       - name: Build
         working-directory: libs/cua-spacesd
@@ -226,8 +227,9 @@ jobs:
           ref: ${{ needs.version.outputs.ref }}
       - name: Install protoc
         uses: ./.github/actions/setup-protoc
-      - uses: dtolnay/rust-toolchain@1.97.1
+      - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master
         with:
+          toolchain: 1.97.1
           targets: aarch64-apple-darwin, x86_64-apple-darwin
       - name: Build arm64 and x86_64
         working-directory: libs/cua-spacesd
@@ -385,8 +387,9 @@ jobs:
           ref: ${{ needs.version.outputs.ref }}
       - name: Install protoc
         uses: ./.github/actions/setup-protoc
-      - uses: dtolnay/rust-toolchain@1.97.1
+      - uses: dtolnay/rust-toolchain@df2a88e9fe4098bad09cb42c3dec7187f15861fc # master
         with:
+          toolchain: 1.97.1
           targets: x86_64-pc-windows-msvc
       - uses: ./.github/actions/rust-cache
         with:
@@ -571,7 +574,7 @@ jobs:
       contents: read
       id-token: write
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
         with:
           sparse-checkout: |
             .github/scripts
