@@ -37,11 +37,11 @@ pub(super) async fn run(args: Value) -> ToolResult {
 
 fn execute(args: &Value, session: &str) -> anyhow::Result<ToolResult> {
     if let Some(window_id) = args.opt_u64("release") {
-        let moved = agent_ws::release(window_id)?;
+        let moved = agent_ws::release(window_id, session)?;
         return Ok(ToolResult::text(if moved {
             format!("Released window {window_id} to its workspace.")
         } else {
-            format!("Window {window_id} is no longer agent-owned; it stays where it is.")
+            format!("Window {window_id} is forgotten by the driver; it stays where it is.")
         })
         .with_structured(json!({ "window_id": window_id, "moved": moved })));
     }
@@ -76,7 +76,8 @@ fn placed(window_id: u64, pid: Option<u32>, session: &str) -> anyhow::Result<Too
 /// accessibility environment `launch_app` gives every child and the GTK
 /// portal switches that keep file dialogs from opening on a user's screen.
 fn launch_command(args: &Value) -> anyhow::Result<String> {
-    let extra = args.str_array("additional_arguments");
+    let mut extra = args.str_array("additional_arguments");
+    extra.extend(args.str_array("urls"));
     let given = args
         .opt_str("launch_path")
         .or_else(|| args.opt_str("name"))

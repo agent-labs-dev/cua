@@ -268,12 +268,19 @@ fn adopt_with(
             client.workspace.name
         );
     }
-    // A numbered workspace goes back by id; a special or named one by name.
+    // A numbered workspace goes back by id, a special one by its name and any
+    // other by `name:`, the selector Hyprland needs for a named workspace.
+    // A comma would split the legacy dispatcher's arguments.
     let origin = if client.workspace.id > 0 {
         client.workspace.id.to_string()
-    } else {
+    } else if client.workspace.name.starts_with("special:") {
         client.workspace.name.clone()
+    } else {
+        format!("name:{}", client.workspace.name)
     };
+    if origin.contains(',') {
+        bail!("window 0x{address:x} is on workspace '{origin}', whose name contains a comma and cannot be restored");
+    }
     move_window(c, address, &target)?;
     placements.record(address, Some(origin), target);
     Ok(())
@@ -282,27 +289,39 @@ fn adopt_with(
 /// Give an adopted window back to the workspace it came from, but only if it
 /// is still where the agent put it: a window the user has since moved is left
 /// alone. A window launched onto the agent workspace has no origin and is
-/// only forgotten. Returns whether the window was moved.
-pub fn release(address: u64) -> Result<bool> {
-    release_with(&Live, &LIVE_PLACEMENTS, address)
+/// only forgotten. Only the session that placed a window releases it. The
+/// placement is forgotten once the outcome is known, so a failed query or
+/// move can be retried. Returns whether the window was moved.
+pub fn release(address: u64, session: &str) -> Result<bool> {
+    release_with(&Live, &LIVE_PLACEMENTS, address, session)
 }
 
-fn release_with(c: &dyn Compositor, placements: &Placements, address: u64) -> Result<bool> {
+fn release_with(
+    c: &dyn Compositor,
+    placements: &Placements,
+    address: u64,
+    session: &str,
+) -> Result<bool> {
     let placement = placements
-        .take(address)
+        .get(address)
         .with_context(|| format!("window 0x{address:x} is not owned by this driver"))?;
-    let Some(origin) = placement.origin else {
-        return Ok(false);
-    };
-    let clients = c.clients()?;
-    let Some(client) = find(&clients, address) else {
-        return Ok(false);
-    };
-    if client.workspace.name != placement.target {
-        return Ok(false);
+    if placement.target != workspace_name(session)? {
+        bail!("window 0x{address:x} was placed by another session");
     }
-    move_window(c, address, &origin)?;
-    Ok(true)
+    let moved = match &placement.origin {
+        None => false,
+        Some(origin) => {
+            let clients = c.clients()?;
+            let still_there = find(&clients, address)
+                .is_some_and(|client| client.workspace.name == placement.target);
+            if still_there {
+                move_window(c, address, origin)?;
+            }
+            still_there
+        }
+    };
+    placements.take(address);
+    Ok(moved)
 }
 
 /// Move one window to `workspace` without following it, then read the
@@ -316,7 +335,8 @@ fn move_window(c: &dyn Compositor, address: u64, workspace: &str) -> Result<()> 
     dispatch_either(c, &lua, &legacy)?;
     let clients = c.clients()?;
     let landed = find(&clients, address).map(|client| &client.workspace);
-    let expected = |w: &Workspace| w.name == workspace || w.id.to_string() == workspace;
+    let wanted = workspace.strip_prefix("name:").unwrap_or(workspace);
+    let expected = |w: &Workspace| w.name == wanted || w.id.to_string() == wanted;
     if !landed.is_some_and(expected) {
         bail!("window 0x{address:x} did not land on workspace {workspace}");
     }
@@ -394,6 +414,14 @@ impl Placements {
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .insert(address, Placement { origin, target });
+    }
+
+    fn get(&self, address: u64) -> Option<Placement> {
+        self.placed
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .get(&address)
+            .cloned()
     }
 
     fn take(&self, address: u64) -> Option<Placement> {
@@ -494,6 +522,10 @@ mod tests {
                         .unwrap()
                         .to_owned()
                 };
+                let workspace = workspace
+                    .strip_prefix("name:")
+                    .unwrap_or(&workspace)
+                    .to_owned();
                 for c in self.clients.borrow_mut().iter_mut() {
                     if c.address() == Some(address) {
                         c.workspace = Workspace {
@@ -603,11 +635,28 @@ mod tests {
             id: 4,
             name: "4".into(),
         };
-        assert!(release_with(&fake, &placements, 0x10).unwrap());
-        assert!(!release_with(&fake, &placements, 0x11).unwrap());
+        assert!(release_with(&fake, &placements, 0x10, "s1").unwrap());
+        assert!(!release_with(&fake, &placements, 0x11, "s1").unwrap());
         let clients = fake.clients.borrow();
         assert_eq!(clients[0].workspace.name, "9");
         assert_eq!(clients[1].workspace.name, "4");
+        assert!(placements.addresses().is_empty());
+    }
+
+    #[test]
+    fn release_is_per_session_and_retryable_after_a_failed_move() {
+        let fake = Fake::new(true, vec![client(0x10, 1, "web")]);
+        fake.clients.borrow_mut()[0].workspace = Workspace {
+            id: -1337,
+            name: "web".into(),
+        };
+        let placements = Placements::default();
+        adopt_with(&fake, &placements, 0x10, "s1").unwrap();
+        let error = release_with(&fake, &placements, 0x10, "s2").unwrap_err();
+        assert!(format!("{error:#}").contains("another session"));
+        assert!(placements.addresses().contains(&0x10));
+        assert!(release_with(&fake, &placements, 0x10, "s1").unwrap());
+        assert!(fake.log.borrow().iter().any(|d| d.contains("name:web")));
         assert!(placements.addresses().is_empty());
     }
 
