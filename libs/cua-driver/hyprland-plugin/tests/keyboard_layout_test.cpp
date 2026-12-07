@@ -3,12 +3,14 @@
 // Copyright (c) David Heinemeier Hansson. Used under the MIT License, whose
 // permission notice is the same as this repository's LICENSE.md.
 #include "keymap_equivalence.hpp"
+#include "primary_keyboard.hpp"
 
 #include <cstdio>
 #include <cstdlib>
 #include <iostream>
 #include <memory>
 #include <string>
+#include <vector>
 
 using namespace cua::hyprland;
 namespace {
@@ -46,6 +48,30 @@ int main() {
     auto swapalt = map("us", "", "altwin:swap_alt_win");
     auto german = map("de", "", "");
     check(stock && nocaps && swapctrl && swapalt && german, "test keymaps unavailable");
+
+    auto fallback_state = foreground_xkb_state(agent.get());
+    check(static_cast<bool>(fallback_state), "agent state unavailable");
+    xkb_state_update_key(fallback_state.get(), 42 + 8, XKB_KEY_DOWN);
+    const auto shift = xkb_keymap_mod_get_index(stock.get(), XKB_MOD_NAME_SHIFT);
+    check(shift != XKB_MOD_INVALID, "physical Shift mapping missing");
+    const auto assert_shift = [&] {
+        check(primary_chord_mods(stock.get(), fallback_state.get(), 59) == (xkb_mod_mask_t{1} << shift),
+              "fallback loses Shift on Shift+F1");
+        check(primary_chord_mods(stock.get(), fallback_state.get(), 30) == 0,
+              "fallback reapplies Shift already consumed when translating the symbol");
+    };
+    using KeyEvent = std::pair<std::uint32_t, bool>;
+    std::vector<KeyEvent> events;
+    constexpr std::uint32_t unmapped = 89; // KEY_RO has no symbol in the US keymap.
+    check(!primary_translate(stock.get(), fallback_state.get(), unmapped), "fixture key unexpectedly translated");
+    const bool delivered = send_agent_key_chord(unmapped, 1, [&](std::uint32_t code, bool pressed) {
+        events.emplace_back(code, pressed);
+        return !pressed || code == 42 || primary_translate(stock.get(), fallback_state.get(), code).has_value();
+    });
+    check(events == std::vector<KeyEvent>{{42, true}, {unmapped, true}, {unmapped, false}, {42, false}},
+          "failed lookup must still release all keys");
+    check(!delivered, "fallback reported an untranslated key as delivered");
+    assert_shift();
 
     // Hyprland's numlock_by_default locks Mod2; the resolved mask must agree.
     for (auto* physical : {agent.get(), stock.get(), nocaps.get(), german.get()}) {

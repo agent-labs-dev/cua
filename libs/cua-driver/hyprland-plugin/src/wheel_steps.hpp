@@ -20,4 +20,12 @@ void send_wheel_steps(Pointer& pointer, Axis axis, double value) {
         if (clicks != 0) pointer.sendAxisDiscrete(axis, clicks);
     }
 }
+
+template <typename Pointer, typename Source, typename Axis>
+void send_wheel_frame(Pointer& pointer, Source source, Axis axis, std::uint32_t time, double value) {
+    pointer.sendAxisSource(source);
+    send_wheel_steps(pointer, axis, value);
+    pointer.sendAxis(time, axis, value);
+    pointer.sendFrame();
+}
 }
