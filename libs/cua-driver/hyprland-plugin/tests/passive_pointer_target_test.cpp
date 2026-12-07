@@ -1,4 +1,5 @@
 #include "passive_pointer_target.hpp"
+#include "primary_seat_focus.hpp"
 
 #include <cstdlib>
 #include <iostream>
@@ -26,6 +27,15 @@ void check(bool condition, const char* message) {
 }
 
 int main() {
+    using cua::hyprland::PrimaryFocusAction;
+    using cua::hyprland::primary_focus_action;
+    check(primary_focus_action(false, true) == PrimaryFocusAction::reuse,
+        "repeated hover moves within the existing synthetic enter");
+    check(primary_focus_action(false, false) == PrimaryFocusAction::leave,
+        "changing targets or disabling fallback leaves existing synthetic focus");
+    check(primary_focus_action(true, true) == PrimaryFocusAction::forget &&
+        primary_focus_action(true, false) == PrimaryFocusAction::forget,
+        "forget synthetic focus when the compositor owns those resources");
     const Target::Geometry geometry{20, 30, 500, 400, 20, 30};
     auto window = std::make_shared<Window>();
     auto surface = std::make_shared<Surface>(Surface{1});
