@@ -18,6 +18,7 @@
 use anyhow::{bail, Context, Result};
 use serde::Deserialize;
 use std::collections::{HashMap, HashSet};
+use std::fmt::Write as _;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
@@ -113,22 +114,20 @@ static LIVE_PLACEMENTS: std::sync::LazyLock<Placements> =
     std::sync::LazyLock::new(Placements::default);
 static AGENT_SNAPSHOT: Mutex<Option<(Instant, HashSet<u64>)>> = Mutex::new(None);
 
-/// `special:cua-<session>`, with the session reduced to `[A-Za-z0-9_.-]`.
+/// `special:cua-<session>`, with bytes outside `[A-Za-z0-9.-]` escaped as `_hh`.
 pub fn workspace_name(session: &str) -> Result<String> {
-    let label: String = session
-        .chars()
-        .map(|c| {
-            if c.is_ascii_alphanumeric() || matches!(c, '_' | '.' | '-') {
-                c
-            } else {
-                '_'
-            }
-        })
-        .collect();
-    if label.is_empty() {
+    if session.is_empty() {
         bail!("an agent workspace needs a non-empty session label");
     }
-    Ok(format!("{WORKSPACE_PREFIX}{label}"))
+    let mut name = WORKSPACE_PREFIX.to_owned();
+    for byte in session.bytes() {
+        if byte.is_ascii_alphanumeric() || matches!(byte, b'.' | b'-') {
+            name.push(char::from(byte));
+        } else {
+            write!(&mut name, "_{byte:02x}")?;
+        }
+    }
+    Ok(name)
 }
 
 fn is_agent_workspace(name: &str) -> bool {
@@ -540,9 +539,17 @@ mod tests {
     }
 
     #[test]
-    fn workspace_names_are_sanitised() {
-        assert_eq!(workspace_name("a b/c").unwrap(), "special:cua-a_b_c");
-        assert_eq!(workspace_name("ok-1.2_x").unwrap(), "special:cua-ok-1.2_x");
+    fn workspace_names_escape_session_labels_without_collisions() {
+        assert_eq!(workspace_name("a b/c").unwrap(), "special:cua-a_20b_2fc");
+        assert_eq!(
+            workspace_name("ok-1.2_x").unwrap(),
+            "special:cua-ok-1.2_5fx"
+        );
+        assert_eq!(workspace_name("é").unwrap(), "special:cua-_c3_a9");
+        assert_ne!(
+            workspace_name("a b/c").unwrap(),
+            workspace_name("a_20b_2fc").unwrap()
+        );
         assert!(workspace_name("").is_err());
     }
 
