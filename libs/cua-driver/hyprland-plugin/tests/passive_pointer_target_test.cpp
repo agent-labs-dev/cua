@@ -35,7 +35,7 @@ int main() {
         "changing targets or disabling fallback leaves existing synthetic focus");
     check(primary_focus_action(true, true) == PrimaryFocusAction::forget &&
         primary_focus_action(true, false) == PrimaryFocusAction::forget,
-        "forget synthetic focus when the compositor owns those resources");
+        "forget synthetic focus when a compositor focus change has cleared or replaced it");
     const Target::Geometry geometry{20, 30, 500, 400, 20, 30};
     auto window = std::make_shared<Window>();
     auto surface = std::make_shared<Surface>(Surface{1});

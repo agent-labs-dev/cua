@@ -1174,11 +1174,12 @@ struct InputExperiment::Impl {
         return surface && primary_surface.lock() == surface &&
             std::ranges::any_of(primary_pointers, [](const auto& weak) { const auto p = weak.lock(); return p && p->good(); });
     }
-    void primary_leave() {
+    void primary_leave(bool compositor_replaced_focus = false) {
         if (primary_pointers.empty()) return;
         const auto target = primary_surface.lock();
         const auto focus = g_pSeatManager->m_state.pointerFocus.lock();
-        if (primary_focus_action(target && focus && target->client() == focus->client(), false) == PrimaryFocusAction::leave)
+        const bool already_replaced = compositor_replaced_focus || (target && focus && target->client() == focus->client());
+        if (primary_focus_action(already_replaced, false) == PrimaryFocusAction::leave)
             for (const auto& weak : primary_pointers) {
                 const auto p = weak.lock();
                 if (!p || !p->good()) continue;
@@ -1258,11 +1259,12 @@ struct InputExperiment::Impl {
         primary_keyboard_surface = root;
         return !primary_keyboards.empty();
     }
-    void primary_keyboard_leave() {
+    void primary_keyboard_leave(bool compositor_replaced_focus = false) {
         if (primary_keyboards.empty()) return;
         const auto target = primary_keyboard_surface.lock();
         const auto focus = g_pSeatManager->m_state.keyboardFocus.lock();
-        if (primary_focus_action(target && focus && target->client() == focus->client(), false) == PrimaryFocusAction::leave)
+        const bool already_replaced = compositor_replaced_focus || (target && focus && target->client() == focus->client());
+        if (primary_focus_action(already_replaced, false) == PrimaryFocusAction::leave)
             for (const auto& weak : primary_keyboards) {
                 const auto k = weak.lock();
                 if (!k || !k->good()) continue;
@@ -1476,6 +1478,7 @@ struct InputExperiment::Impl {
                 return key(keycode, pressed);
             });
             if (!delivered) {
+                primary_keyboard_leave();
                 if (kProduction) complete_action();
                 send(c, refusal("unsupported_layout"));
                 return;
@@ -1688,8 +1691,8 @@ struct InputExperiment::DesktopListeners {
         if (kProduction) {
             keyboard_layout = Event::bus()->m_events.input.keyboard.layout.listen(
                 [this](SP<IKeyboard>, const std::string&) { changed(); });
-            pointer_focus = g_pSeatManager->m_events.pointerFocusChange.listen([this] { primary_changed(); });
-            keyboard_focus = g_pSeatManager->m_events.keyboardFocusChange.listen([this] { primary_changed(); });
+            pointer_focus = g_pSeatManager->m_events.pointerFocusChange.listen([this] { primary_changed(FocusDevice::pointer); });
+            keyboard_focus = g_pSeatManager->m_events.keyboardFocusChange.listen([this] { primary_changed(FocusDevice::keyboard); });
             // These notifications precede physical delivery. Retire our owned
             // press before the user's event can become held on the same resource.
             // Hyprland also emits mouse.move for its own refocus passes, with
@@ -1722,11 +1725,20 @@ struct InputExperiment::DesktopListeners {
             if (lane->lease && lane->lease->route == InputRoute::primary_foreground)
                 lane->cancel_authority("foreground_interrupted", false, true);
     }
-    void primary_changed() {
+    enum class FocusDevice { pointer, keyboard };
+    void primary_changed(FocusDevice device) {
         for (auto& lane : owner.lanes_) {
-            if ((lane->lease && lane->primary_conflict(*lane->lease)) ||
-                (lane->pointer_target.entered() && lane->primary_conflict(lane->pointer_target.surface())))
-                lane->cancel_authority("primary_target_busy", false, true);
+            const bool conflict = (lane->lease && lane->primary_conflict(*lane->lease)) ||
+                (lane->pointer_target.entered() && lane->primary_conflict(lane->pointer_target.surface()));
+            const bool lost_drag_focus = device == FocusDevice::pointer && lane->drag && !lane->primary_pointers.empty();
+            // SeatManager leaves all resources of the changed device before emitting
+            // the signal, even when the new focus belongs to another client.
+            switch (device) {
+                case FocusDevice::pointer: lane->primary_leave(true); break;
+                case FocusDevice::keyboard: lane->primary_keyboard_leave(true); break;
+            }
+            if (conflict) lane->cancel_authority("primary_target_busy", false, true);
+            else if (lost_drag_focus) lane->cancel_authority("cancelled", false, true);
         }
     }
     void watch(PHLMONITOR monitor) {

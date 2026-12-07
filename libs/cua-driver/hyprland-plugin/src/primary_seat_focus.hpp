@@ -4,9 +4,9 @@ namespace cua::hyprland {
 
 enum class PrimaryFocusAction { leave, forget, reuse };
 
-// A compositor enter supersedes the synthetic enter on that client's resources.
-inline PrimaryFocusAction primary_focus_action(bool user_owns_client, bool reuse_target) {
-    if (user_owns_client) return PrimaryFocusAction::forget;
+// The compositor may have cleared or replaced the synthetic enter already.
+inline PrimaryFocusAction primary_focus_action(bool compositor_replaced_focus, bool reuse_target) {
+    if (compositor_replaced_focus) return PrimaryFocusAction::forget;
     return reuse_target ? PrimaryFocusAction::reuse : PrimaryFocusAction::leave;
 }
 
