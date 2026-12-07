@@ -1508,9 +1508,7 @@ struct InputExperiment::Impl {
                 for (const auto& weak : primary_pointers) {
                     const auto p = weak.lock();
                     if (!p || !p->good()) continue;
-                    p->sendAxisSource(WL_POINTER_AXIS_SOURCE_WHEEL);
-                    p->sendAxis(event_ms(), static_cast<wl_pointer_axis>(axis), value);
-                    p->sendFrame();
+                    send_wheel_frame(*p, WL_POINTER_AXIS_SOURCE_WHEEL, static_cast<wl_pointer_axis>(axis), event_ms(), value);
                 }
                 primary_leave();
             } else {
@@ -1578,9 +1576,7 @@ struct InputExperiment::Impl {
             require_foreground(c);
             for (const auto& weak : foreground_pointers) {
                 const auto p = weak.lock(); if (!p || !p->good()) throw ForegroundFailure{ForegroundFailureReason::pointer_resources};
-                p->sendAxisSource(WL_POINTER_AXIS_SOURCE_WHEEL);
-                send_wheel_steps(*p, static_cast<wl_pointer_axis>(axis), value);
-                p->sendAxis(event_ms(), static_cast<wl_pointer_axis>(axis), value); p->sendFrame();
+                send_wheel_frame(*p, WL_POINTER_AXIS_SOURCE_WHEEL, static_cast<wl_pointer_axis>(axis), event_ms(), value);
             }
         } else if (command == "DRAG") {
             foreground_button(c, 272, true);
