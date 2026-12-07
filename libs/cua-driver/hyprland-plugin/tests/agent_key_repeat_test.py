@@ -19,6 +19,7 @@ ROOT = Path(__file__).resolve().parents[1]
 FIXTURE = r'''
 #include <chrono>
 #include <algorithm>
+#include <array>
 #include <cstdint>
 #include <cstdlib>
 #include <functional>
@@ -59,6 +60,8 @@ std::uint32_t event_ms() { return 0; }
 std::uint64_t number(const std::string& value) { return std::stoull(value); }
 std::string refusal(const char* code) { return code; }
 constexpr std::size_t kMaxResources = 512;
+constexpr bool kProduction = true;
+// PRODUCTION_CHORD
 
 void check(bool ok, const std::string& why) {
     if (!ok) { std::cerr << "FAIL: " << why << '\n'; std::exit(1); }
@@ -115,7 +118,10 @@ struct Lane {
     };
     std::vector<WP<PrimaryKeyboard>> primary_keyboards;
     template<typename T> bool primary_keyboard_enter(const T&) { return false; }
-    void primary_key(std::uint32_t, bool) {}
+    bool primary_key(std::uint32_t, bool) {
+        check(false, "independent KEY reached the primary keyboard");
+        return false;
+    }
     void primary_keyboard_leave() {}
     using Clock = std::chrono::steady_clock;
     Clock::time_point primary_keyboard_idle{};
@@ -219,7 +225,12 @@ def production_fixture(source):
                        r'        if \(command == "KEY"\) \{\n(.*?)^        } else \{', source, re.M | re.S)
     if not branch:
         raise AssertionError('production independent KEY branch not found')
-    return (FIXTURE.replace('// PRODUCTION_STATE', state.group().strip())
+    keyboard = (ROOT / 'src/primary_keyboard.hpp').read_text()
+    chord = re.search(r'^template <typename SendKey>\n^bool send_agent_key_chord\(.*?^}', keyboard, re.M | re.S)
+    if not chord:
+        raise AssertionError('production KEY chord helper not found')
+    return (FIXTURE.replace('// PRODUCTION_CHORD', chord.group())
+            .replace('// PRODUCTION_STATE', state.group().strip())
             .replace('// PRODUCTION_METHODS', methods)
             .replace('// PRODUCTION_KEY', branch.group(1)))
 
