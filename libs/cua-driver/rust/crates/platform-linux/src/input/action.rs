@@ -164,9 +164,8 @@ pub fn fence(socket: impl AsFd) -> std::io::Result<()> {
     current().map_or(Ok(()), |action| action.fence(socket))
 }
 
-/// `spawn_blocking` with a hard deadline. A wedged X server (or a client
-/// holding a server grab) must surface as a structured `foreground_timeout`
-/// error instead of a tool call that never returns. The blocking task is not
+/// `spawn_blocking` with a hard deadline. A stalled input operation surfaces
+/// as a structured `foreground_timeout` error. The blocking task is not
 /// cancellable; it is left to finish (or leak) on the blocking pool, with its
 /// [`Action`] abandoned so its input routes send nothing more. The action
 /// keeps the call's desktop lease, so the next desktop action waits until
@@ -194,8 +193,7 @@ pub async fn spawn_blocking_bounded<T: Send + 'static>(
         Err(_elapsed) => {
             action.abandon();
             Ok(Err(anyhow::anyhow!(
-                "{}: {label} did not complete within {budget:?}; the X server or the target \
-                 application may be wedged. Take a screenshot before retrying",
+                "{}: {label} did not complete within {budget:?}. Take a screenshot before retrying",
                 super::foreground::CODE_TIMEOUT
             )))
         }
