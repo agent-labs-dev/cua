@@ -387,15 +387,15 @@ impl Tool for GetAgentCursorStateTool {
     }
 
     async fn invoke(&self, args: Value) -> ToolResult {
-        if !self.state.cursor_overlay_available {
-            return super::cursor_overlay_unavailable();
-        }
         let session = resolve_cursor_key(&args);
         let registry_state = self.state.cursor_registry.get(&session);
-        let enabled = registry_state
-            .as_ref()
-            .map(|state| state.config.enabled)
-            .unwrap_or(true);
+        // Pointer actions maintain their logical position even when an
+        // embedding host draws the cursor itself.
+        let enabled = self.state.cursor_overlay_available
+            && registry_state
+                .as_ref()
+                .map(|state| state.config.enabled)
+                .unwrap_or(true);
         let position = registry_state
             .as_ref()
             .and_then(|state| state.position.as_ref())
@@ -448,8 +448,31 @@ impl Tool for GetAgentCursorStateTool {
 
 #[cfg(test)]
 mod tests {
-    use super::resolve_cursor_key;
+    use super::{resolve_cursor_key, GetAgentCursorStateTool, ToolState};
+    use cua_driver_core::tool::Tool;
     use serde_json::json;
+    use std::sync::Arc;
+
+    #[tokio::test]
+    async fn embedded_host_can_read_position_without_the_native_overlay() {
+        let state = Arc::new(ToolState::default());
+        let cursor = GetAgentCursorStateTool::new(state.clone());
+        let args = json!({"session": "embedded-position"});
+        let initial = cursor
+            .invoke(args.clone())
+            .await
+            .structured_content
+            .unwrap();
+        assert_eq!(initial["enabled"], false);
+        assert_eq!(initial["position"], json!(null));
+
+        state
+            .cursor_registry
+            .update_position("embedded-position", -20.0, 60.0);
+        let updated = cursor.invoke(args).await.structured_content.unwrap();
+        assert_eq!(updated["enabled"], false);
+        assert_eq!(updated["position"], json!({"x": -20.0, "y": 60.0}));
+    }
 
     #[test]
     fn anonymous_calls_share_a_stable_auto_session() {
