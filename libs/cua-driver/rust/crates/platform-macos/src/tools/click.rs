@@ -561,7 +561,7 @@ fn def() -> &'static ToolDef {
             "required": [],
             "properties": {
                 "session": cua_driver_core::tool_schema::session_schema(),
-                "pid":           { "type": "integer", "description": "Target process ID. Optional with element_token (it carries the pid)." },
+                "pid":           { "type": "integer", "description": "Target process ID. Required unless scope is \"desktop\" or element_token is supplied (the token carries the pid)." },
                 "window_id":     { "type": "integer", "description": "Target window ID. Omit with element_token." },
                 "element_token": cua_driver_core::tool_schema::element_token_schema(),
                 "capture_id": { "type": "string", "description": "Optional capture ID from get_window_state or get_desktop_state. With x,y it is consumed atomically; stale or mismatched captures are refused." },

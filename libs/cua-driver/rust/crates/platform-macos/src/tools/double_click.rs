@@ -52,7 +52,7 @@ fn def() -> &'static ToolDef {
             "required": [],
             "properties": {
                 "session": cua_driver_core::tool_schema::session_schema(),
-                "pid":           { "type": "integer", "description": "Target process ID. Optional with element_token (the token carries the pid)." },
+                "pid":           { "type": "integer", "description": "Target process ID. Required unless element_token is supplied (the token carries the pid)." },
                 "x":             { "type": "number",  "description": "Screen X coordinate (pixel path)." },
                 "y":             { "type": "number",  "description": "Screen Y coordinate (pixel path)." },
                 "window_id":     { "type": "integer", "description": "CGWindowID. Omit when element_token is supplied (the token carries it)." },

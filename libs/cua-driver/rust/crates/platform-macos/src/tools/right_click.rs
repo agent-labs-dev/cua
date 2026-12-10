@@ -47,7 +47,7 @@ fn def() -> &'static ToolDef {
             "required": [],
             "properties": {
                 "session": cua_driver_core::tool_schema::session_schema(),
-                "pid": { "type": "integer", "description": "Target process ID. Optional with element_token (the token carries the pid)." },
+                "pid": { "type": "integer", "description": "Target process ID. Required unless element_token is supplied (the token carries the pid)." },
                 "element_token": cua_driver_core::tool_schema::element_token_schema(),
                 "window_id": {
                     "type": "integer",
